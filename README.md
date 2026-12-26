@@ -36,14 +36,14 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-si-flux-compiler = "0.1"
+si-flux-compiler = "0.2"
 ```
 
 For WASM builds:
 
 ```toml
 [dependencies]
-si-flux-compiler = { version = "0.1", features = ["wasm"] }
+si-flux-compiler = { version = "0.2", features = ["wasm"] }
 ```
 
 ## Quick Start
@@ -78,10 +78,12 @@ use si_flux_compiler::round_trip;
 // Assemble messy source, disassemble to clean output
 let clean = round_trip("MOVI R0, 42\nIADD R0,R0,R1\nHALT").unwrap();
 println!("{clean}");
-// NOP
-// MOVI R0, 0x2A
-// IADD R0, R0, R1
-// HALT
+//   ; offset 0x0000
+//   MOVI R0, 42
+//   ; offset 0x0004
+//   IADD R0, R0, R1
+//   ; offset 0x0008
+//   HALT
 ```
 
 ### Hex and binary immediates
@@ -112,7 +114,7 @@ label_name:
 |---------------|-------|-----|
 | `R0`–`R15` | Integer | General-purpose 32-bit integer registers |
 | `F0`–`F15` | Float | Floating-point registers |
-| `V0`–`V15` | Vector | Vector registers (format G) |
+| `V0`–`V15` | Vector | Vector registers |
 
 Register names are case-insensitive (`r0` works the same as `R0`).
 
@@ -127,7 +129,9 @@ Register names are case-insensitive (`r0` works the same as `R0`).
 
 ### Labels
 
-Labels are defined with `name:` on their own line or inline before an instruction. Forward and backward references are supported. The assembler resolves labels to relative offsets at emit time.
+Labels are defined with `name:` on their own line or inline before an instruction. Forward and backward references are supported. In `JMP`, `JZ`, `JNZ`, `CALL` and the other format D jumps a label becomes a relative offset. In `JE` and `JNE` it becomes an absolute address, as the spec says. In `MOVI` it becomes the label's position. A position too large for its field is an error.
+
+`validate` also checks that every jump lands on an instruction, or just past the last one. The disassembler does not, so you can still look at broken code.
 
 ### Commas
 
@@ -164,8 +168,8 @@ Commas between operands are optional: `IADD R0 R1 R2` and `IADD R0, R1, R2` are 
 | `Format` | Enum: A, B, B2, C, D, E, G |
 | `OpcodeInfo` | Opcode metadata (mnemonic, format, size) |
 | `OPCODE_TABLE` | Static lookup table for all opcodes |
-| `lookup_mnemonic(byte)` | Byte → mnemonic string |
-| `lookup_opcode(mnem)` | Mnemonic string → opcode byte |
+| `lookup_mnemonic(name)` | Mnemonic string → `OpcodeInfo` |
+| `lookup_opcode(byte)` | Opcode byte → `OpcodeInfo` |
 
 ### `encoder` Module
 

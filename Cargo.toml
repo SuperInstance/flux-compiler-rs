@@ -1,6 +1,6 @@
 [package]
 name = "si-flux-compiler"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["SuperInstance"]
 description = "FLUX bytecode assembler, disassembler, and validator"
@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/SuperInstance/flux-compiler-rs"
 homepage = "https://github.com/SuperInstance/flux-compiler-rs"
 readme = "README.md"
+exclude = [".github/"]
 keywords = ["flux", "bytecode", "assembler", "vm"]
 categories = ["compilers", "encoding"]
 

@@ -652,12 +652,14 @@ pub fn parse(source: &str) -> Result<ParseResult, AssemblyError> {
             continue;
         }
 
-        // Handle `label:` possibly followed by an instruction.
-        let (label_part, rest) = match line.split_once(':') {
-            Some((lbl, rest)) => {
-                let lbl = lbl.trim();
+        // Handle `label:` possibly followed by an instruction. A colon after
+        // a quote belongs to a payload, not to a label.
+        let quote = line.find(['"', '\'']).unwrap_or(line.len());
+        let (label_part, rest) = match line[..quote].find(':') {
+            Some(colon) => {
+                let lbl = line[..colon].trim();
                 validate_label_name(lbl, line_no)?;
-                (Some(lbl.to_string()), rest.trim())
+                (Some(lbl.to_string()), line[colon + 1..].trim())
             }
             None => (None, line),
         };
@@ -707,15 +709,46 @@ fn validate_label_name(lbl: &str, line_no: usize) -> Result<(), AssemblyError> {
     Ok(())
 }
 
+/// Cut a `;` or `//` comment, ignoring those inside quotes.
 fn strip_comment(line: &str) -> &str {
-    let semi = line.find(';');
-    let slash = line.find("//");
-    match (semi, slash) {
-        (Some(s), Some(c)) => &line[..s.min(c)],
-        (Some(s), None) => &line[..s],
-        (None, Some(c)) => &line[..c],
-        (None, None) => line,
+    let mut quote = None;
+    for (i, c) in line.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == ';' || line[i..].starts_with("//") => return &line[..i],
+            None => {}
+        }
     }
+    line
+}
+
+/// Split operands on commas and spaces, keeping quoted text whole.
+fn split_operands(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut quote = None;
+    for c in text.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            // A quote opens a string only at the start of an operand.
+            None if (c == '"' || c == '\'') && word.is_empty() => quote = Some(c),
+            None if c == ',' || c.is_whitespace() => {
+                if !word.is_empty() {
+                    out.push(std::mem::take(&mut word));
+                }
+                continue;
+            }
+            None => {}
+        }
+        word.push(c);
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
 }
 
 fn parse_instruction(
@@ -723,22 +756,12 @@ fn parse_instruction(
     line_no: usize,
     offset: usize,
 ) -> Result<Instruction, AssemblyError> {
-    let mut parts = text.split_whitespace();
-    let mnemonic = parts
-        .next()
-        .ok_or_else(|| AssemblyError::SyntaxError(format!("line {line_no}: empty instruction")))?;
+    let (mnemonic, operands) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
 
     let info = lookup_mnemonic(mnemonic)
         .ok_or_else(|| AssemblyError::UnknownMnemonic(format!("'{mnemonic}' (line {line_no})")))?;
 
-    let operand_strs: Vec<String> = parts
-        .flat_map(|p| {
-            p.split(',')
-                .filter(|s| !s.is_empty())
-                .map(|s| s.trim().to_string())
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    let operand_strs = split_operands(operands);
 
     let expected = match info.format {
         Format::A => 0,
@@ -819,9 +842,10 @@ pub fn parse_register(tok: &str, line_no: usize) -> Result<u8, AssemblyError> {
         )));
     };
 
-    let n: u8 = num_str
-        .parse()
-        .map_err(|_| AssemblyError::InvalidRegister(format!("'{tok}' (line {line_no})")))?;
+    let n: u8 = Some(num_str)
+        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| AssemblyError::InvalidRegister(format!("'{tok}' (line {line_no})")))?;
 
     if n > 15 {
         return Err(AssemblyError::InvalidRegister(format!(
@@ -876,6 +900,12 @@ fn parse_u16_or_label(tok: &str) -> Result<Option<u16>, AssemblyError> {
 
 fn parse_integer(tok: &str) -> Result<i64, AssemblyError> {
     let tok = tok.trim().trim_end_matches(',');
+    // Rust's parsers accept a sign here; only one leading '-' on decimals is valid.
+    let digits = tok.strip_prefix('-').unwrap_or(tok);
+    let body = digits.get(2..).unwrap_or("");
+    if digits.starts_with(['+', '-']) || body.starts_with(['+', '-']) {
+        return Err(AssemblyError::InvalidImmediate(format!("'{tok}'")));
+    }
 
     if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
         i64::from_str_radix(hex, 16)
@@ -916,6 +946,12 @@ fn parse_data_payload(tok: &str, line_no: usize) -> Result<Vec<u8>, AssemblyErro
         )));
     }
 
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(AssemblyError::InvalidImmediate(format!(
+            "'{tok}' (line {line_no}) — not a hex payload"
+        )));
+    }
+
     let mut bytes = Vec::with_capacity(hex.len() / 2);
     for chunk in hex.as_bytes().chunks(2) {
         let s = std::str::from_utf8(chunk)
@@ -926,6 +962,18 @@ fn parse_data_payload(tok: &str, line_no: usize) -> Result<Vec<u8>, AssemblyErro
     }
 
     Ok(bytes)
+}
+
+/// A label position that has to fit in a field no larger than `max`.
+fn label_value(target: usize, max: i64) -> Result<usize, AssemblyError> {
+    if target as i64 > max {
+        return Err(AssemblyError::ValueOutOfRange {
+            value: target as i64,
+            min: 0,
+            max,
+        });
+    }
+    Ok(target)
 }
 
 fn resolve_labels(
@@ -946,7 +994,7 @@ fn resolve_labels(
 
                 if inst.info.opcode == 0x2B {
                     // MOVI — absolute address as immediate
-                    inst.imm = Some(target as i16);
+                    inst.imm = Some(label_value(target, i16::MAX as i64)? as i16);
                 } else {
                     // Relative offset: target - (inst.offset + 4)
                     let rel = target as i64 - (inst.offset as i64 + 4);
@@ -970,7 +1018,7 @@ fn resolve_labels(
                     .get(&label_name)
                     .ok_or_else(|| AssemblyError::UnknownLabel(label_name.clone()))?;
 
-                inst.addr = Some(target as u16);
+                inst.addr = Some(label_value(target, u16::MAX as i64)? as u16);
                 inst.data = None;
             }
             _ => {}
