@@ -31,7 +31,7 @@ pub fn encode_instruction(inst: &Instruction, out: &mut Vec<u8>) -> Result<(), A
                 ))
             })?;
             out.push((addr & 0xFF) as u8); // lo
-            out.push((addr >> 8) as u8);   // hi
+            out.push((addr >> 8) as u8); // hi
         }
         Format::C => {
             out.push(inst.info.opcode);
@@ -73,7 +73,7 @@ pub fn encode_instruction(inst: &Instruction, out: &mut Vec<u8>) -> Result<(), A
                 });
             }
             out.push((len & 0xFF) as u8); // len_lo
-            out.push((len >> 8) as u8);   // len_hi
+            out.push((len >> 8) as u8); // len_hi
             out.extend_from_slice(data);
         }
     }

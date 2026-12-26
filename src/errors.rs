@@ -6,7 +6,11 @@ pub enum AssemblyError {
     /// The mnemonic is not a recognised FLUX opcode.
     UnknownMnemonic(String),
     /// The operand count does not match what the opcode expects.
-    OperandCount { mnemonic: String, expected: usize, got: usize },
+    OperandCount {
+        mnemonic: String,
+        expected: usize,
+        got: usize,
+    },
     /// A register token is outside R0–R15 / F0–F15.
     InvalidRegister(String),
     /// An integer literal could not be parsed.
@@ -25,10 +29,11 @@ impl fmt::Display for AssemblyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownMnemonic(m) => write!(f, "unknown mnemonic: {m}"),
-            Self::OperandCount { mnemonic, expected, got } => write!(
-                f,
-                "{mnemonic} expects {expected} operand(s), got {got}"
-            ),
+            Self::OperandCount {
+                mnemonic,
+                expected,
+                got,
+            } => write!(f, "{mnemonic} expects {expected} operand(s), got {got}"),
             Self::InvalidRegister(r) => write!(f, "invalid register: {r}"),
             Self::InvalidImmediate(i) => write!(f, "invalid immediate: {i}"),
             Self::UnknownLabel(l) => write!(f, "unknown label: {l}"),
@@ -47,7 +52,11 @@ impl std::error::Error for AssemblyError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidationError {
     /// The byte stream ended mid-instruction.
-    Truncated { opcode: u8, needed: usize, remaining: usize },
+    Truncated {
+        opcode: u8,
+        needed: usize,
+        remaining: usize,
+    },
     /// An opcode byte is not a valid FLUX instruction.
     InvalidOpcode(u8),
     /// A register byte is > 15.

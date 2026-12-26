@@ -124,8 +124,8 @@ pub fn decode_bytecode(bytecode: &[u8]) -> Result<Vec<DecodedInstruction>, Valid
                 if reg > 15 {
                     return Err(ValidationError::InvalidRegisterByte { byte: reg });
                 }
-                let lo = bytecode[pc + 2] as u8;
-                let hi = bytecode[pc + 3] as u8;
+                let lo = bytecode[pc + 2];
+                let hi = bytecode[pc + 3];
                 let imm = i16::from_le_bytes([lo, hi]);
                 result.push(DecodedInstruction {
                     info,
@@ -233,12 +233,8 @@ fn format_instruction(inst: &DecodedInstruction) -> String {
         ),
         Format::D => {
             let imm = inst.imm.unwrap_or(0);
-            // For MOVI, show as immediate. For jumps, show as relative offset.
-            if inst.info.opcode == 0x2B {
-                format!("{} R{}, {}", inst.info.mnemonic, inst.regs[0], imm)
-            } else {
-                format!("{} R{}, {}", inst.info.mnemonic, inst.regs[0], imm)
-            }
+            // For MOVI this is an immediate; for jumps it is a relative offset.
+            format!("{} R{}, {}", inst.info.mnemonic, inst.regs[0], imm)
         }
         Format::E => format!(
             "{} R{}, R{}, R{}",
