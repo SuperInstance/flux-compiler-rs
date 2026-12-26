@@ -570,7 +570,7 @@ fn test_round_trip_all_formats() {
     let source = "
         NOP
         INC R0
-        JE 10
+        JE 9
         MOV R1, R2
         MOVI R3, -5
         IADD R4, R5, R6

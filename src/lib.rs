@@ -76,6 +76,7 @@ pub fn disassemble(bytecode: &[u8]) -> String {
 /// - No truncated instructions
 /// - Register bytes ≤ 0x0F
 /// - Format-G length prefixes don't overflow
+/// - Jumps and calls land on an instruction, or just past the last one
 ///
 /// ```rust
 /// # use si_flux_compiler::validate;
@@ -83,8 +84,8 @@ pub fn disassemble(bytecode: &[u8]) -> String {
 /// validate(&[]).unwrap_err();       // empty — error
 /// ```
 pub fn validate(bytecode: &[u8]) -> Result<(), ValidationError> {
-    // decode_bytecode performs all structural validation.
-    decoder::decode_bytecode(bytecode)?;
+    let code = decoder::decode_bytecode(bytecode)?;
+    decoder::check_jumps(&code, bytecode.len())?;
     Ok(())
 }
 

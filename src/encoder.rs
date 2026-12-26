@@ -14,6 +14,18 @@ pub fn encode(parsed: &ParseResult) -> Result<Vec<u8>, AssemblyError> {
 
 /// Encode a single instruction, appending bytes to `out`.
 pub fn encode_instruction(inst: &Instruction, out: &mut Vec<u8>) -> Result<(), AssemblyError> {
+    let needed = match inst.info.format {
+        Format::B | Format::D => 1,
+        Format::C => 2,
+        Format::E => 3,
+        Format::A | Format::B2 | Format::G => 0,
+    };
+    if inst.regs.len() < needed {
+        return Err(AssemblyError::Parse(format!(
+            "{} at line {} needs {needed} register(s)",
+            inst.info.mnemonic, inst.line
+        )));
+    }
     match inst.info.format {
         Format::A => {
             out.push(inst.info.opcode);

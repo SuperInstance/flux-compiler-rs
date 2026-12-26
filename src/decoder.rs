@@ -200,6 +200,30 @@ pub fn decode_bytecode(bytecode: &[u8]) -> Result<Vec<DecodedInstruction>, Valid
     Ok(result)
 }
 
+/// Every jump must land on the start of an instruction, or just past the end.
+pub(crate) fn check_jumps(code: &[DecodedInstruction], len: usize) -> Result<(), ValidationError> {
+    for inst in code {
+        let target = match inst.info.mnemonic {
+            "JE" | "JNE" => inst.addr.map(i64::from),
+            "JMP" | "JZ" | "JNZ" | "CALL" | "JL" | "JGE" | "JLE" | "JG" => inst
+                .imm
+                .map(|rel| (inst.offset + inst.byte_len()) as i64 + i64::from(rel)),
+            _ => None,
+        };
+        let Some(target) = target else { continue };
+        let lands = target == len as i64
+            || usize::try_from(target)
+                .is_ok_and(|t| code.binary_search_by_key(&t, |i| i.offset).is_ok());
+        if !lands {
+            return Err(ValidationError::InvalidJumpTarget {
+                offset: inst.offset,
+                target,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Disassemble bytecode into human-readable FLUX assembly text.
 pub fn disassemble_bytecode(bytecode: &[u8]) -> Result<String, ValidationError> {
     let instructions = decode_bytecode(bytecode)?;
@@ -220,25 +244,27 @@ pub fn disassemble_bytecode(bytecode: &[u8]) -> Result<String, ValidationError> 
 
 /// Format a single decoded instruction as a human-readable assembly line.
 fn format_instruction(inst: &DecodedInstruction) -> String {
+    // Hand-built values may lack registers; print `?` rather than panic.
+    let reg = |i: usize| inst.regs.get(i).map_or("?".into(), u8::to_string);
     match inst.info.format {
         Format::A => inst.info.mnemonic.to_string(),
-        Format::B => format!("{} R{}", inst.info.mnemonic, inst.regs[0]),
+        Format::B => format!("{} R{}", inst.info.mnemonic, reg(0)),
         Format::B2 => {
             let addr = inst.addr.unwrap_or(0);
             format!("{} 0x{:04X}", inst.info.mnemonic, addr)
         }
-        Format::C => format!(
-            "{} R{}, R{}",
-            inst.info.mnemonic, inst.regs[0], inst.regs[1]
-        ),
+        Format::C => format!("{} R{}, R{}", inst.info.mnemonic, reg(0), reg(1)),
         Format::D => {
             let imm = inst.imm.unwrap_or(0);
             // For MOVI this is an immediate; for jumps it is a relative offset.
-            format!("{} R{}, {}", inst.info.mnemonic, inst.regs[0], imm)
+            format!("{} R{}, {}", inst.info.mnemonic, reg(0), imm)
         }
         Format::E => format!(
             "{} R{}, R{}, R{}",
-            inst.info.mnemonic, inst.regs[0], inst.regs[1], inst.regs[2]
+            inst.info.mnemonic,
+            reg(0),
+            reg(1),
+            reg(2)
         ),
         Format::G => {
             let data = inst.data.as_deref().unwrap_or(&[]);

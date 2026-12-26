@@ -65,6 +65,8 @@ pub enum ValidationError {
     DataLengthOverflow { declared: usize, available: usize },
     /// The bytecode is empty.
     Empty,
+    /// A jump at `offset` points into the middle of an instruction or outside the code.
+    InvalidJumpTarget { offset: usize, target: i64 },
 }
 
 impl fmt::Display for ValidationError {
@@ -83,6 +85,10 @@ impl fmt::Display for ValidationError {
                 "Format-G data length {declared} exceeds remaining bytes ({available})"
             ),
             Self::Empty => write!(f, "bytecode is empty"),
+            Self::InvalidJumpTarget { offset, target } => write!(
+                f,
+                "jump at offset {offset} has no instruction at its target {target}"
+            ),
         }
     }
 }
