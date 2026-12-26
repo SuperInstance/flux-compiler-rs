@@ -33,15 +33,15 @@
 //!
 //! Enable the `wasm` feature for `wasm-bindgen` exports.
 
+pub mod decoder;
+pub mod encoder;
 pub mod errors;
 pub mod parser;
-pub mod encoder;
-pub mod decoder;
 
-pub use errors::{AssemblyError, ValidationError};
-pub use parser::{Format, Instruction, OpcodeInfo, OPCODE_TABLE, lookup_mnemonic, lookup_opcode};
-pub use encoder::{assemble_source, encode, encode_instruction};
 pub use decoder::{decode, decode_bytecode, disassemble_bytecode, DecodedInstruction};
+pub use encoder::{assemble_source, encode, encode_instruction};
+pub use errors::{AssemblyError, ValidationError};
+pub use parser::{lookup_mnemonic, lookup_opcode, Format, Instruction, OpcodeInfo, OPCODE_TABLE};
 
 /// Assemble FLUX assembly source text into bytecode.
 ///

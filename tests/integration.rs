@@ -1,6 +1,8 @@
 // Integration tests for si-flux-compiler
 
-use si_flux_compiler::{assemble, disassemble, validate, round_trip, AssemblyError, ValidationError};
+use si_flux_compiler::{
+    assemble, disassemble, round_trip, validate, AssemblyError, ValidationError,
+};
 
 // ---------------------------------------------------------------------------
 // Format A — NOP, HALT, YIELD, DUP, SWAP
@@ -357,7 +359,10 @@ fn test_multiple_labels() {
     let bc = assemble(source).unwrap();
     // MOVI(4) at 0, loop at 4, INC(2) at 4, CMP(3) at 6, JNE(3) at 9, HALT(1) at 12
     // JNE target = loop = 4 → absolute 0x04
-    assert_eq!(bc, vec![0x2B, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x2D, 0x00, 0x01, 0x2F, 0x04, 0x00, 0x80]);
+    assert_eq!(
+        bc,
+        vec![0x2B, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x2D, 0x00, 0x01, 0x2F, 0x04, 0x00, 0x80]
+    );
 }
 
 #[test]
@@ -456,13 +461,27 @@ fn test_validate_valid() {
 #[test]
 fn test_validate_truncated_b() {
     // INC opcode with missing register byte
-    assert_eq!(validate(&[0x0E]), Err(ValidationError::Truncated { opcode: 0x0E, needed: 1, remaining: 0 }));
+    assert_eq!(
+        validate(&[0x0E]),
+        Err(ValidationError::Truncated {
+            opcode: 0x0E,
+            needed: 1,
+            remaining: 0
+        })
+    );
 }
 
 #[test]
 fn test_validate_truncated_d() {
     // MOVI opcode with only 2 bytes instead of 4
-    assert_eq!(validate(&[0x2B, 0x00, 0x2A]), Err(ValidationError::Truncated { opcode: 0x2B, needed: 3, remaining: 2 }));
+    assert_eq!(
+        validate(&[0x2B, 0x00, 0x2A]),
+        Err(ValidationError::Truncated {
+            opcode: 0x2B,
+            needed: 3,
+            remaining: 2
+        })
+    );
 }
 
 #[test]
@@ -473,7 +492,10 @@ fn test_validate_invalid_opcode() {
 #[test]
 fn test_validate_invalid_register_byte() {
     // MOV with register byte 0x10 (>15)
-    assert_eq!(validate(&[0x01, 0x10, 0x00]), Err(ValidationError::InvalidRegisterByte { byte: 0x10 }));
+    assert_eq!(
+        validate(&[0x01, 0x10, 0x00]),
+        Err(ValidationError::InvalidRegisterByte { byte: 0x10 })
+    );
 }
 
 #[test]
@@ -481,7 +503,10 @@ fn test_validate_truncated_g() {
     // TELL with length prefix saying 4 bytes but only 2 remaining
     assert_eq!(
         validate(&[0x60, 0x04, 0x00, 0xDE, 0xAD]),
-        Err(ValidationError::DataLengthOverflow { declared: 4, available: 2 })
+        Err(ValidationError::DataLengthOverflow {
+            declared: 4,
+            available: 2
+        })
     );
 }
 
